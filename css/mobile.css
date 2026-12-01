@@ -1,0 +1,122 @@
+/* ============================================================
+   mobile.css — Phone / tablet fixes (iPhone Safari first).
+   Every rule is inside a max-width media query, so the desktop
+   layout (>1024px) is untouched. Loaded last so it wins ties.
+   ============================================================ */
+
+/* ── Tablet & below (≤1024px) ───────────────────────────────── */
+@media (max-width: 1024px) {
+
+  /* Root cause of the "page wider than the phone" bug: at this width
+     .main-wrapper switches to overflow:visible, so as a flex item its
+     min-width falls back to "auto" = the widest table inside it. The
+     whole page then grows to the table width and the .table-wrap
+     scroll containers never get narrower than their tables, so they
+     can't scroll. min-width:0 lets the column shrink to the screen. */
+  .main-wrapper,
+  .page-content,
+  .page.active,
+  #page-inventory > .card,
+  #page-orders > .card,
+  .blookup-body,
+  #lookup-default,
+  #lookup-instock,
+  #lookup-all {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Wide tables: swipe sideways inside their own container. */
+  .table-wrap,
+  .blookup-body .table-wrap {
+    overflow-x: auto;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+    overscroll-behavior-x: contain;
+    max-width: 100%;
+  }
+  .table-wrap > .data-table { min-width: 560px; }
+
+  /* Keep the identifying column visible while swiping.
+     Box Lookup default + SKU View: col 1 is the expand chevron, col 2 is the SKU.
+     Box Lookup search results: col 1 is Box #.  Orders: col 1 is UID. */
+  #lookup-default .data-table tbody td:nth-child(2),
+  #lookup-default .data-table thead th:nth-child(2),
+  #inventory-table tbody td:nth-child(2),
+  #inventory-table thead th:nth-child(2),
+  #lookup-instock .data-table tbody td:first-child,
+  #lookup-instock .data-table thead th:first-child,
+  #lookup-all .data-table tbody td:first-child,
+  #lookup-all .data-table thead th:first-child,
+  #orders-table tbody td:first-child,
+  #orders-table thead th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--surface);
+    box-shadow: inset -1px 0 0 var(--border);
+  }
+  /* Header corner cell sits above both sticky axes. */
+  #lookup-default .data-table thead th:nth-child(2),
+  #inventory-table thead th:nth-child(2),
+  #lookup-instock .data-table thead th:first-child,
+  #lookup-all .data-table thead th:first-child,
+  #orders-table thead th:first-child {
+    z-index: 6;
+    background: var(--surface-2);
+    box-shadow: inset -1px -1px 0 var(--border);
+  }
+  /* Opaque equivalents of the row tints so swiped cells don't show through. */
+  .data-table tbody tr.sku-row--phantom > td:nth-child(2),
+  #lookup-instock tr.row-phantom > td:first-child,
+  #lookup-all     tr.row-phantom > td:first-child { background: #fdf3f3; }
+  .data-table tbody tr.sku-row--undef > td:nth-child(2) { background: #fefbf0; }
+  #orders-table tbody tr.row-phantom > td:first-child,
+  #orders-table tbody tr.row-unknown > td:first-child { background: #fdf3f3; }
+  #orders-table tbody tr.row-wrong-part > td:first-child { background: #fcebeb; }
+  #orders-table tbody tr.row-override > td:first-child { background: #fffaf5; }
+  /* Drill-down / empty-state rows are a single full-width cell — never sticky. */
+  .data-table tbody td[colspan] { position: static; box-shadow: none; }
+
+  /* iOS Safari zooms the page when an input under 16px gets focus. */
+  .form-input,
+  .form-select,
+  .form-textarea,
+  input, select, textarea {
+    font-size: 16px;
+  }
+
+  /* Decorative search icons must not swallow taps meant for the input. */
+  .search-icon { pointer-events: none; }
+
+  /* Tap targets ≥ 44px. */
+  .form-input,
+  .form-select { min-height: 44px; }
+  .btn,
+  .btn-sm { min-height: 44px; }
+  .lookup-tab { min-height: 44px; }
+  .topbar-menu-btn { width: 44px; height: 44px; }
+  .page-btn,
+  .page-sep { width: 44px; height: 44px; font-size: 14px; }
+  .page-controls { flex-wrap: wrap; justify-content: center; }
+  .sku-row-chevron { min-width: 44px; }
+
+  /* Box Lookup search bar: wrap instead of pushing the filter off-screen. */
+  .blookup-search { flex-wrap: wrap; }
+  .blookup-search > div[style*="position:relative"] { flex: 1 1 100% !important; min-width: 0 !important; }
+  .blookup-search .form-select { flex: 1 1 140px; width: auto !important; min-width: 0; }
+}
+
+/* ── Phones (≤768px) ────────────────────────────────────────── */
+@media (max-width: 768px) {
+  /* Box Lookup UPC totals: 5 columns don't fit a phone — 2 per row,
+     status pill spans the full last row. */
+  .blookup-upc-grid { grid-template-columns: 1fr 1fr !important; }
+  .blookup-upc-grid > div { border-bottom: 1px solid var(--border); }
+  .blookup-upc-grid > div:nth-child(2n) { border-right: none !important; }
+  .blookup-upc-grid > div:last-child { grid-column: 1 / -1; border-bottom: none; }
+
+  /* Box Lookup result card: trim the inner padding. */
+  .blookup-result-body { padding: 14px 12px 16px !important; }
+}

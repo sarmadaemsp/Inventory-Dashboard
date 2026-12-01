@@ -440,11 +440,15 @@ const Orders = (() => {
   }
 
   /* ── Load ────────────────────────────────────────────────── */
+  // Newest load() wins (see InventoryList.load): calls made while a request
+  // is in flight are no longer dropped, and stale responses are ignored.
+  let _loadSeq = 0;
   async function load() {
-    if (_loading) return;
+    const seq = ++_loadSeq;
     _loading = true;
 
     if (_platforms.length === 0) await _loadPlatforms();
+    if (seq !== _loadSeq) return;
 
     const tbody = document.getElementById('orders-tbody');
     if (tbody) tbody.innerHTML = Loading.tableRows(COL_COUNT, 8);
@@ -457,12 +461,14 @@ const Orders = (() => {
         sort_by:  _sortBy,
         sort_dir: _sortDir,
       });
+      if (seq !== _loadSeq) return;
       _renderTable(data.items || [], data.total || 0);
     } catch (err) {
+      if (seq !== _loadSeq) return;
       if (tbody) tbody.innerHTML = `<tr><td colspan="${COL_COUNT}">${Loading.error('Failed to load orders')}</td></tr>`;
       Notify.apiError(err);
     } finally {
-      _loading = false;
+      if (seq === _loadSeq) _loading = false;
     }
   }
 

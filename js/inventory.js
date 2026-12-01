@@ -14,6 +14,10 @@ const BoxLookup = (() => {
   let _statusFilter = 'all';
   let _boxItems     = [];   // current page's rows, kept for expand lookup
   const BOX_COL_COUNT = 7;  // chevron · SKU · Initial · Fulfilled · Phantom · Remaining · Status
+  // Request sequence: only the newest search / page request may render.
+  // On slow mobile networks an older response can arrive after a newer
+  // one and would otherwise overwrite the results for what was typed.
+  let _reqSeq = 0;
 
   /* ── Status pill ─────────────────────────────────────────── */
   function _statusPill(rem, phantom = 0, large = false) {
@@ -41,7 +45,7 @@ const BoxLookup = (() => {
           <span style="font-size:10.5px;font-weight:700;color:var(--txt-4);letter-spacing:.08em;text-transform:uppercase">UPC</span>
           <span style="font-size:14px;font-weight:700;color:var(--txt-1);font-family:var(--font-number);font-variant-numeric:tabular-nums;letter-spacing:.04em">${Utils.escapeHtml(upc || '—')}</span>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;border:1px solid var(--border);border-radius:8px;overflow:hidden">
+        <div class="blookup-upc-grid" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;border:1px solid var(--border);border-radius:8px;overflow:hidden">
           <div style="padding:12px 16px;border-right:1px solid var(--border)">
             <div style="font-size:10.5px;font-weight:600;color:var(--txt-4);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">Initial</div>
             <div style="font-size:22px;font-weight:700;color:var(--txt-2);line-height:1">${Utils.formatNumber(totalInitial)}</div>
@@ -178,7 +182,7 @@ const BoxLookup = (() => {
             <div style="font-size:10.5px;font-weight:700;color:var(--txt-4);letter-spacing:.08em;text-transform:uppercase;margin-bottom:2px">${headerType}</div>
             <div style="font-size:17px;font-weight:700;color:var(--txt-1);letter-spacing:.01em">${Utils.escapeHtml(headerLabel)}</div>
           </div>
-          <div style="padding:18px 20px 20px">
+          <div class="blookup-result-body" style="padding:18px 20px 20px">
             ${blocksHtml}
           </div>
         </div>`);
@@ -271,10 +275,13 @@ const BoxLookup = (() => {
     if (inStockEl) inStockEl.innerHTML = `<div style="display:flex;justify-content:center;padding:40px">${Loading.spinnerHtml()}</div>`;
     if (allEl)     allEl.innerHTML     = '';
 
+    const seq = ++_reqSeq;
     try {
       const data = await API.lookup(query);
+      if (seq !== _reqSeq) return;   // a newer search/page request superseded this one
       _showResults(data);
     } catch (err) {
+      if (seq !== _reqSeq) return;
       if (inStockEl) inStockEl.innerHTML = Loading.error('Search failed. Please try again.');
       Notify.apiError(err);
     }
@@ -287,11 +294,14 @@ const BoxLookup = (() => {
     if (tbody) tbody.innerHTML = Loading.tableRows(BOX_COL_COUNT, 6);
     if (info)  info.textContent = '';
 
+    const seq = ++_reqSeq;
     try {
       const res  = await API.lookupAllBoxes(_page, CONFIG.getPageSize(), _statusFilter);
+      if (seq !== _reqSeq) return;   // superseded by a newer search/page request
       const data = res?.data ?? res;
       _renderBoxTable(data.items || [], data.total || 0);
     } catch (err) {
+      if (seq !== _reqSeq) return;
       if (tbody) tbody.innerHTML = `<tr><td colspan="${BOX_COL_COUNT}">${Loading.error('Failed to load boxes')}</td></tr>`;
       Notify.apiError(err);
     }
@@ -1116,8 +1126,13 @@ const InventoryList = (() => {
   }
 
   /* ── Load (centralized SKU summary endpoint) ──────────────── */
+  // Each load() gets a sequence number; only the newest one renders.
+  // (Previously a load() issued while another was in flight was silently
+  // dropped, so the last characters typed into search never ran — very
+  // visible on phones, where typing pauses exceed the 300ms debounce.)
+  let _loadSeq = 0;
   async function load() {
-    if (_loading) return;
+    const seq = ++_loadSeq;
     _loading = true;
 
     const tbody = document.getElementById('inventory-tbody');
@@ -1132,13 +1147,15 @@ const InventoryList = (() => {
     try {
       const options = { sort_by: _sortBy, sort_dir: _sortDir, status: _statusFilter || 'all' };
       const res    = await API.getSkuSummary(_page, ps, _search, options);
+      if (seq !== _loadSeq) return;
       const data   = res?.data ?? res;
       _renderTable(data.items || [], data.total || 0);
     } catch (err) {
+      if (seq !== _loadSeq) return;
       if (tbody) tbody.innerHTML = `<tr><td colspan="${COL_COUNT}">${Loading.error('Failed to load SKU view')}</td></tr>`;
       Notify.apiError(err);
     } finally {
-      _loading = false;
+      if (seq === _loadSeq) _loading = false;
     }
   }
 

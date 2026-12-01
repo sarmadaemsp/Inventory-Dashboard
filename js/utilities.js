@@ -159,12 +159,24 @@ const Utils = {
     });
   },
 
+  loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('Failed to load ' + src));
+      document.head.appendChild(s);
+    });
+  },
+
   async fileToCSV(file) {
     const name = file.name.toLowerCase();
     if (name.endsWith('.csv')) {
       return Utils.readFileAsText(file);
     }
     if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
+      // XLSX (~880KB) is no longer loaded on every page — fetch it on demand.
+      if (typeof XLSX === 'undefined') await Utils.loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
       if (typeof XLSX === 'undefined') throw new Error('XLSX library not loaded');
       const buffer = await file.arrayBuffer();
       const wb     = XLSX.read(buffer, { type: 'array' });
