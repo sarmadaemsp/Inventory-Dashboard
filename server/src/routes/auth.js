@@ -50,7 +50,10 @@ export async function authRoutes(fastify, {
       // Non-fatal — log and continue. The user still gets a valid
       // JWT pair; only the server-side revocation record is missing.
       request.log.warn(
-        { event: 'refresh_token_insert_failed', err: err?.message, user_id: userId },
+        // NB: not under the `err` key — the custom err serializer in
+        // server.js expects an Error and turned this string into {}, which
+        // hid the real cause of every insert failure in production.
+        { event: 'refresh_token_insert_failed', error_message: String(err?.message ?? err), error_reason: err?.errors?.[0]?.reason, user_id: userId },
         'refresh_tokens insert failed — issuing JWT-only token (revocation will not work for this token)',
       );
     }

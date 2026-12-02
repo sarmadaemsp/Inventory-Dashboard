@@ -417,7 +417,7 @@ const Uploads = (() => {
       tbody.querySelectorAll('[data-report-id]').forEach(btn => {
         btn.addEventListener('click', () => {
           const id  = btn.dataset.reportId;
-          const tok = sessionStorage.getItem(CONFIG.SESSION_KEY) || '';
+          const tok = AccessToken.get() || '';
           if (!id || !tok) return;
           // Use fetch + blob so we can attach the bearer token; a plain
           // <a href> would not include the Authorization header.
