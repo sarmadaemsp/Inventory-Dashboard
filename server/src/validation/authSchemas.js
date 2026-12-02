@@ -20,7 +20,9 @@ export const selectOrgBodySchema = z.object({
 
 export const refreshBodySchema = z.object({
   refresh_token: z.string().min(1),
-  membership_id: z.string().uuid().optional(),
+  // nullish: older cached frontends send membership_id: null on a
+  // silent restore (fresh tab); that must not 400 the refresh.
+  membership_id: z.string().uuid().nullish(),
 });
 
 export const logoutBodySchema = z.object({

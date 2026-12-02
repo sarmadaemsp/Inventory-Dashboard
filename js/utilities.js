@@ -25,6 +25,24 @@ var CONFIG = {
   getPageSize() { return 50; },
 };
 
+/* ── Access token storage ───────────────────────────────────────
+   The access JWT lives in localStorage so a session survives tab
+   reloads. iPhone Safari silently reloads background tabs (and
+   Home-Screen launches start with empty sessionStorage), which used
+   to sign users out long before the 2h token expiry. Its own exp
+   claim still bounds it; logout clears it from both stores. */
+const AccessToken = {
+  get() {
+    try { return localStorage.getItem(CONFIG.SESSION_KEY) || sessionStorage.getItem(CONFIG.SESSION_KEY) || null; }
+    catch { return null; }
+  },
+  set(token) {
+    try { localStorage.setItem(CONFIG.SESSION_KEY, token); }
+    catch { sessionStorage.setItem(CONFIG.SESSION_KEY, token); return; }
+    sessionStorage.removeItem(CONFIG.SESSION_KEY);   // drop any legacy per-tab copy
+  },
+};
+
 /* ── Utils ──────────────────────────────────────────────────── */
 const Utils = {
 

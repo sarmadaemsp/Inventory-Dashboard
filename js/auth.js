@@ -1,17 +1,15 @@
 /* ============================================================
    auth.js — Login flow, org selection, session management,
-             idle timeout, cross-tab logout sync.
+             cross-tab logout sync.
    ============================================================ */
 
 const Auth = (() => {
 
   const REFRESH_KEY     = 'patman_refresh_token';
   const REMEMBER_KEY    = 'patman_remembered';
-  const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
   const _channel        = typeof BroadcastChannel !== 'undefined'
     ? new BroadcastChannel('patman_auth') : null;
 
-  let _idleTimer = null;
 
   /* ── Session storage ──────────────────────────────────────────
      Phase A "Remember this device" (2026-05-18):
@@ -44,8 +42,8 @@ const Auth = (() => {
       : isRemembered();
     const store = _store(effectiveRemembered);
 
-    // Access token always lives in sessionStorage (per-tab, short-lived).
-    sessionStorage.setItem(CONFIG.SESSION_KEY, token);
+    // Access token: see AccessToken in utilities.js (survives tab reloads).
+    AccessToken.set(token);
 
     // Identity + refresh token go to the chosen store.
     store.setItem(CONFIG.USER_KEY,        JSON.stringify(user));
@@ -90,7 +88,7 @@ const Auth = (() => {
     try { return JSON.parse(atob(token.split('.')[1])); } catch { return null; }
   }
 
-  function getToken()   { return sessionStorage.getItem(CONFIG.SESSION_KEY) || null; }
+  function getToken()   { return AccessToken.get(); }
   function isLoggedIn() { return !!getToken(); }
 
   function getUser() {
@@ -149,29 +147,10 @@ const Auth = (() => {
     catch { return null; }
   }
 
-  /* ── Idle timeout ─────────────────────────────────────────── */
-  function _resetIdleTimer() {
-    clearTimeout(_idleTimer);
-    _idleTimer = setTimeout(() => {
-      logout();
-      if (typeof Notify !== 'undefined') Notify.warning?.('Signed out due to inactivity.');
-    }, IDLE_TIMEOUT_MS);
-  }
-
-  function startIdleWatch() {
-    ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach(
-      e => document.addEventListener(e, _resetIdleTimer, { passive: true })
-    );
-    _resetIdleTimer();
-  }
-
-  function stopIdleWatch() {
-    clearTimeout(_idleTimer);
-    _idleTimer = null;
-    ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach(
-      e => document.removeEventListener(e, _resetIdleTimer)
-    );
-  }
+  /* ── No idle timeout ──────────────────────────────────────────
+     The 30-minute inactivity logout was removed: a session now lasts
+     as long as the backend token (JWT_ACCESS_EXPIRES, 2h) plus any
+     successful silent refresh. */
 
   // Canonical 3-tier role hierarchy. Legacy aliases (staff/operator/user/view)
   // collapse to the closest canonical tier so old JWTs still resolve.
@@ -383,7 +362,6 @@ const Auth = (() => {
 
   /* ── Logout ───────────────────────────────────────────────── */
   async function logout() {
-    stopIdleWatch();
     _channel?.postMessage({ type: 'logout' });
     // Hand the refresh token to the server so it can revoke the row
     // in refresh_tokens. Best-effort — local clear still happens
@@ -415,7 +393,7 @@ const Auth = (() => {
       console.log('[AUTH] no access token but found refresh in storage — silent restore');
       try {
         const data = await API.refreshToken(refresh, null);
-        sessionStorage.setItem(CONFIG.SESSION_KEY, data.access_token);
+        AccessToken.set(data.access_token);
         if (data.refresh_token) {
           _store(isRemembered()).setItem(REFRESH_KEY, data.refresh_token);
         }
@@ -530,15 +508,13 @@ const Auth = (() => {
   if (_channel) {
     _channel.onmessage = (e) => {
       if (e.data?.type === 'logout' && isLoggedIn()) {
-        stopIdleWatch();
-        clearSession();
+            clearSession();
         App.showLogin();
       }
     };
   }
 
   window.addEventListener('auth:logout', () => {
-    stopIdleWatch();
     _channel?.postMessage({ type: 'logout' });
     clearSession();
     App.showLogin();
@@ -559,8 +535,6 @@ const Auth = (() => {
     hasRole,
     saveSession,
     clearSession,
-    startIdleWatch,
-    stopIdleWatch,
     applyRoleVisibility,
   };
 })();

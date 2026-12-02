@@ -2555,7 +2555,6 @@ const App = (() => {
     _bindSidebarUser();
     _bindOrgSwitcher();
     Auth.applyRoleVisibility();
-    Auth.startIdleWatch();
 
     const hash = window.location.hash.replace('#', '');
     navigate(PAGES[hash] ? hash : _defaultLandingPage());

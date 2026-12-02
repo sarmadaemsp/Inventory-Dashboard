@@ -14,7 +14,7 @@
 const API = (() => {
 
   function getToken() {
-    return sessionStorage.getItem(CONFIG.SESSION_KEY) || null;
+    return AccessToken.get();
   }
 
   /* ── 401 interceptor — auto-refresh + forced logout ──────── */
@@ -64,7 +64,7 @@ const API = (() => {
     if (!storedRefresh) { _forceLogout(); return Promise.reject(new Error('Session expired')); }
     _refreshPromise = _crPostRaw('/auth/refresh', { refresh_token: storedRefresh, membership_id: storedMembershipId })
       .then(data => {
-        sessionStorage.setItem(CONFIG.SESSION_KEY, data.access_token);
+        AccessToken.set(data.access_token);
         if (data.refresh_token) _writeRefresh(data.refresh_token);
       })
       .catch(async err => {
@@ -78,7 +78,7 @@ const API = (() => {
           if (current && current !== storedRefresh) {
             try {
               const data = await _crPostRaw('/auth/refresh', { refresh_token: current, membership_id: storedMembershipId });
-              sessionStorage.setItem(CONFIG.SESSION_KEY, data.access_token);
+              AccessToken.set(data.access_token);
               if (data.refresh_token) _writeRefresh(data.refresh_token);
               return;
             } catch {
@@ -327,7 +327,11 @@ const API = (() => {
     },
 
     async refreshToken(refreshToken, membershipId) {
-      return _crPostRaw('/auth/refresh', { refresh_token: refreshToken, membership_id: membershipId });
+      // Omit membership_id when unknown — the backend schema rejects null
+      // with 400, which made every silent session restore fail.
+      const body = { refresh_token: refreshToken };
+      if (membershipId) body.membership_id = membershipId;
+      return _crPostRaw('/auth/refresh', body);
     },
 
     async verifySession() {
